@@ -286,7 +286,7 @@ body.radio-on #now,body.radio-on #fsB,body.radio-on #fsO,body.radio-on .chi,body
  .rad .txt{grid-area:txt;align-items:flex-start;max-width:none}
  .rad .meta{justify-content:flex-start}
  .rad .txt b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:17px}
- .rad audio{grid-area:aud;width:100%}
+ .rad audio{display:none}#radPP{grid-area:aud}
  .rr .pick{min-height:54px}
  #rOpts{margin:0 0 8px}#rMax{flex:1 1 180px}
 }
@@ -530,6 +530,7 @@ body.pfs-on,.screen.pfs,.screen:fullscreen,.screen:-webkit-full-screen{touch-act
   <details class="menu" id="hMenu"><summary aria-label="Menu" title="Menu">⚙️ <span>Menu</span></summary>
    <div class="mp">
     <label class="mrow"><span class="mut">Tema</span><select id="theme" aria-label="Tema"><option value="">Noite</option><option value="black">Preto</option><option value="light">Claro</option></select></label>
+    <label class="mrow" title="Limita o vídeo a 480p para gastar menos Internet."><span class="mut">📉 Poupar dados</span><input type="checkbox" id="saveOn" style="width:auto"></label>
     <label class="mrow" title="Guarda mais vídeo/áudio à frente: aguenta cortes de rede mais longos, mas o direto fica atrasado (mais 30–60 s). Aplica-se ao abrir o canal seguinte."><span class="mut">🛡️ Mais resistente a falhas de rede</span><input type="checkbox" id="resOn" style="width:auto"></label>
     <button id="infoB" type="button">ℹ️ App info</button>
     <button id="kbH">⌨️ Atalhos</button>
@@ -761,7 +762,7 @@ var rndMode=false,navMv=false,hist={tv:[],radio:[]},hi={tv:-1,radio:-1};   // v4
 /* ---- rede / tema ---- */
 let rttMs=null,mBusy=false;
 async function measureNet(){   // medição própria (navegadores sem Network Information API, como o Safari)
- if(mBusy||!navigator.onLine||document.hidden||location.protocol==="file:")return;mBusy=true;
+ if(mBusy||!navigator.onLine||document.hidden||location.protocol==="file:"||(navigator.connection&&navigator.connection.effectiveType))return;mBusy=true;
  const t0=performance.now(),ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),5000);
  try{await fetch("logo.png?_="+Date.now(),{method:"HEAD",cache:"no-store",signal:ctl.signal});rttMs=Math.round(performance.now()-t0)}catch(e){rttMs=-1}
  clearTimeout(to);mBusy=false;net()}
@@ -777,10 +778,12 @@ function net(){const on=navigator.onLine,c=navigator.connection||navigator.mozCo
  $("net").textContent=T(a);$("netd").textContent=d.length?" · "+d.join(" · "):"";
  $("netChip").title=T(on?"Ligação à Internet":"Sem ligação à Internet")+(q?" · "+T(q):"")}
 addEventListener("online",()=>{net();measureNet()});addEventListener("offline",net);net();measureNet();
-setInterval(measureNet,30000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)measureNet()});
+setInterval(measureNet,3e5);document.addEventListener("visibilitychange",()=>{if(!document.hidden)measureNet()});
 try{const nc=navigator.connection;if(nc&&nc.addEventListener)nc.addEventListener("change",net)}catch(e){}
 function setTheme(t){document.body.className=t;S("tv_theme2",t);$("theme").value=t}
 $("theme").onchange=e=>setTheme(e.target.value);
+let SAVE=L("tv_save",true)!==false;$("saveOn").checked=SAVE;
+$("saveOn").onchange=e=>{SAVE=e.target.checked;S("tv_save",SAVE);applyQ(false);toast(SAVE?"Poupar dados ligado: vídeo até 480p.":"Poupar dados desligado.",4500)};
 let RES=!!L("tv_res",false);$("resOn").checked=RES;
 $("resOn").onchange=e=>{RES=e.target.checked;S("tv_res",RES);toast(T(RES?"Modo resistente ativado: aplica-se ao abrir o canal seguinte (o direto fica mais atrasado).":"Modo resistente desativado."),4500)};
 Object.assign(EN,{"🛡️ Mais resistente a falhas de rede":"🛡️ More resistant to network drops","Modo resistente ativado: aplica-se ao abrir o canal seguinte (o direto fica mais atrasado).":"Resilient mode on: applies from the next channel you open (live is delayed a bit more).","Modo resistente desativado.":"Resilient mode off."});setTheme(L("tv_theme2",""));
@@ -1179,7 +1182,11 @@ setInterval(()=>{const v=$("v");if(!cur||!v||userPaused||!wasOk||rcT)return;if(n
 Object.assign(EN,{"A reconectar…":"Reconnecting…","Sem rede — retoma sozinho":"No network — will resume automatically"});
 Object.assign(EN,{"Recentes":"Recent","Partilhar":"Share","Link copiado.":"Link copied.","Copie o link:":"Copy the link:","Toque em ▶ ou no volume para ouvir.":"Tap ▶ or the volume to listen.","Toque no ecrã para ativar o som.":"Tap the screen to turn the sound on.","Toque para ouvir":"Tap to listen","Toque para ativar o som":"Tap to turn the sound on","💾 Poupar dados":"💾 Save data","Poupar dados":"Save data","Qualquer qualidade":"Any quality","Até 128 kbps (≈58 MB/h)":"Up to 128 kbps (≈58 MB/h)","Até 96 kbps (≈43 MB/h)":"Up to 96 kbps (≈43 MB/h)","Até 64 kbps (≈29 MB/h)":"Up to 64 kbps (≈29 MB/h)"});
 const ncors=new Set();   // rádios que não deixam ser lidas (sem CORS): tocam, mas não gravam
-const radioPanel=(c,aud)=>{const lg=safeUrl(c.logo);return`<div class="rad" style="--h:${hue(c.name)}"><img class="bgl" src="logo.png" alt="" aria-hidden="true"><span class="art">${esc(c.name[0]||"📻")}${lg?`<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer">`:""}</span><div class="txt"><b>${esc(c.name)}</b><span class="meta"><span>${flagH(c.pais)} ${esc(cn_(c.pais))}</span>${c.freq?`<span class="fq">${esc(c.freq)}</span>`:""}<span>${esc(T(c.cat))}</span>${c.br?`<span>≈${Math.round(c.br*.45)} MB/h</span>`:""}</span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div><audio id="v" controls autoplay playsinline${aud||ncors.has(c.id)?"":" crossorigin=\"anonymous\""}></audio></div>`};
+const radioPanel=(c,aud)=>{const lg=safeUrl(c.logo);return`<div class="rad" style="--h:${hue(c.name)}"><img class="bgl" src="logo.png" alt="" aria-hidden="true"><span class="art">${esc(c.name[0]||"📻")}${lg?`<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer">`:""}</span><div class="txt"><b>${esc(c.name)}</b><span class="meta"><span>${flagH(c.pais)} ${esc(cn_(c.pais))}</span>${c.freq?`<span class="fq">${esc(c.freq)}</span>`:""}<span>${esc(T(c.cat))}</span>${c.br?`<span>≈${Math.round(c.br*.45)} MB/h</span>`:""}</span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div><button type="button" id="radPP">▶ Tocar</button><audio id="v" autoplay playsinline${aud||ncors.has(c.id)?"":" crossorigin=\"anonymous\""}></audio></div>`};
+/* botão tocar/pausar da rádio (substitui a barra de áudio do navegador) */
+$("vin").addEventListener("click",e=>{if(!e.target.closest("#radPP"))return;const v=$("v");if(!v)return;
+ if(v.paused){userPaused=false;if(v.error||v.ended)scheduleReconnect(true);else v.play().catch(()=>scheduleReconnect(true))}else{userPaused=true;msPauseAt=Date.now();v.pause()}});
+["play","pause"].forEach(n=>document.addEventListener(n,e=>{const b=$("radPP");if(b&&e.target.id==="v")b.textContent=n==="play"?"⏸ Pausar":"▶ Tocar"},true));
 function phMode(){$("q").placeholder=T(mode==="radio"?"Pesquisar rádios…":"Pesquisar canais…");net()}
 function applyMode(init){
  const r=mode==="radio";document.body.classList.toggle("radio-on",r);
@@ -1206,7 +1213,8 @@ function render(){
  if(mode==="radio"&&tab==="Todos"&&!q)for(const p in rcount)if(!rfetched.has(p))cn[p]=Math.max(cn[p]||0,rcount[p]);
  if(ctry&&!(ctry in cn))cn[ctry]=0;
  const all=Object.values(kn).reduce((a,b)=>a+b,0),order=Object.keys(CT()).filter(k=>kn[k]||k===tab);
- $("tabs").innerHTML=[...(shared?[[SH_TAB,"🔗",shn]]:[]),["Todos","▦",all],["Favoritos","★",fv],["Recentes","🕘",rv],...(()=>{const a=order.map(k=>[k,CT()[k],kn[k]||0]);if(mode!=="radio"){const i=a.findIndex(x=>!PRI_CATS.includes(x[0]));a.splice(i<0?a.length:i,0,[TL_TAB,"🌐",tlc])}return a})()].map(([t,i,n])=>`<button data-tab="${esc(t)}" class="${t===tab?"on":""}">${i} ${esc(T(t))}<span class="n">${n}</span></button>`).join("");
+ const tabH=[...(shared?[[SH_TAB,"🔗",shn]]:[]),["Todos","▦",all],["Favoritos","★",fv],["Recentes","🕘",rv],...(()=>{const a=order.map(k=>[k,CT()[k],kn[k]||0]);if(mode!=="radio"){const i=a.findIndex(x=>!PRI_CATS.includes(x[0]));a.splice(i<0?a.length:i,0,[TL_TAB,"🌐",tlc])}return a})()].map(([t,i,n])=>`<button data-tab="${esc(t)}" class="${t===tab?"on":""}">${i} ${esc(T(t))}<span class="n">${n}</span></button>`).join("");
+ if(tabH!==window._tH){window._tH=tabH;$("tabs").innerHTML=tabH}
  const pin=["Moçambique","Angola","Cabo Verde","África do Sul"],rk=p=>pin.includes(p)?pin.indexOf(p):99;
  const ps=Object.keys(cn).filter(p=>!cq||na(p).includes(cq)||na(cn_(p)).includes(cq)).sort((a,b)=>rk(a)-rk(b)||col.compare(cn_(a),cn_(b)));
  const ctryH=`<button data-ctry="" class="${ctry?"":"on"}">🌍 ${T("Todos os países")}</button>`+ps.map(p=>`<button data-ctry="${esc(p)}" class="${p===ctry?"on":""}">${flagH(p)} ${esc(cn_(p))}<span class="n">${cn[p]}</span></button>`).join("");
@@ -1279,16 +1287,10 @@ function play(id,keep){
   if(sys)intrStart();else userPaused=true},700)});
  v.addEventListener("ended",()=>{if(v===$("v")&&wasOk&&!userPaused)scheduleReconnect()});
  v.onwaiting=()=>{nowS.s=navigator.onLine?"A carregar…":"Sem rede — retoma sozinho";refNow()};
- {let sw=null;   // se ficar parado >4 s: retoma o carregamento, salta buracos no buffer e volta a tocar (sem reiniciar o canal)
-  v.addEventListener("waiting",()=>{clearTimeout(sw);sw=setTimeout(()=>{if(v!==$("v")||userPaused||v.ended||!wasOk)return;
-   try{if(hls)hls.startLoad(-1);const b=v.buffered,t=v.currentTime;
-    for(let i=0;i<b.length;i++){if(b.start(i)>t&&b.start(i)-t<6){v.currentTime=b.start(i)+0.05;break}if(t>=b.start(i)-0.3&&t<b.end(i)-0.6){v.currentTime=t+0.1;break}}
-    if(v.paused)v.play().catch(()=>{})}catch(e){}},4000)});
-  ["playing","pause","ended"].forEach(ev=>v.addEventListener(ev,()=>clearTimeout(sw)))}
  v.onerror=()=>{if(c.radio&&v.crossOrigin&&!ncors.has(c.id)){ncors.add(c.id);play(c.id,true);return}if(wasOk&&!userPaused){scheduleReconnect();return}if(!navigator.onLine){setNow(c.name,"Sem rede — retoma sozinho");return}if(!nextAlt()){setNow(c.name,"Erro no stream");report(c.id,false)}};
  wd=setTimeout(()=>{if(cur===c&&wasOk&&!userPaused&&stale(10000)){scheduleReconnect();return}if(cur===c&&v.paused&&!v.currentTime&&!nextAlt()){setNow(c.name,"Stream indisponível");report(c.id,false)}},12000);
  if((/\.m3u8/i.test(url)||c.hls)&&window.Hls&&Hls.isSupported()){
-  hls=new Hls({lowLatencyMode:false,manifestLoadingTimeOut:10000,manifestLoadingMaxRetry:2,manifestLoadingMaxRetryTimeout:3000,levelLoadingTimeOut:10000,levelLoadingMaxRetry:2,fragLoadingTimeOut:20000,fragLoadingMaxRetry:3,fragLoadingRetryDelay:1000,capLevelToPlayerSize:true,maxBufferLength:RES?((aud||c.radio)?120:60):(aud?60:30),maxMaxBufferLength:RES?((aud||c.radio)?180:90):60,backBufferLength:30,maxBufferHole:0.5,nudgeMaxRetry:8,liveSyncDurationCount:4,liveMaxLatencyDurationCount:12,abrBandWidthFactor:0.8,abrBandWidthUpFactor:0.6,...(RES?{maxMaxBufferLength:(aud||c.radio)?180:90,maxBufferSize:120e6,liveSyncDurationCount:6,liveMaxLatencyDurationCount:14,fragLoadingMaxRetry:5,levelLoadingMaxRetry:4,manifestLoadingMaxRetry:3,fragLoadingRetryDelay:1500}:{})});hls.loadSource(url);hls.attachMedia(v);
+  hls=new Hls({lowLatencyMode:false,manifestLoadingTimeOut:8000,manifestLoadingMaxRetry:1,manifestLoadingMaxRetryTimeout:3000,levelLoadingTimeOut:8000,levelLoadingMaxRetry:1,fragLoadingTimeOut:12000,fragLoadingMaxRetry:2,capLevelToPlayerSize:!SAVE,maxBufferLength:RES?((aud||c.radio)?120:60):(aud?60:20),...(RES?{maxMaxBufferLength:(aud||c.radio)?180:90,maxBufferSize:120e6,liveSyncDurationCount:6,liveMaxLatencyDurationCount:14,fragLoadingMaxRetry:5,levelLoadingMaxRetry:4,manifestLoadingMaxRetry:3,fragLoadingRetryDelay:1500}:{})});hls.loadSource(url);hls.attachMedia(v);
   hls.on(Hls.Events.MANIFEST_PARSED,()=>{applyQ(true);if((c.radio&&rmax)||aud){hls.autoLevelCapping=0;hls.startLevel=0}trackMenus()});hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,trackMenus);hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,trackMenus);hls.on(Hls.Events.LEVEL_SWITCHED,(e,d)=>showQ(d.level));
   hls.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal)return;const code=d.response&&d.response.code;window.lastWhy=d.details+(code?" "+code:"");console.warn("HLS falhou:",c.name,url,d.details,code||"");
    if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&(wasOk||!navigator.onLine)){scheduleReconnect();return}
@@ -1325,7 +1327,8 @@ function miniOn(){setSh();stg.classList.add("mini");document.body.classList.add(
 function miniOff(){stg.classList.remove("mini");document.body.classList.remove("mini-on")}
 function miniCheck(){
  if(document.body.classList.contains("pfs-on")||document.fullscreenElement||document.webkitFullscreenElement)return;
- if(!matchMedia("(max-width:1100px)").matches||!cur){miniOff();return}   // TV e rádio: ao descer na lista, o leitor passa a quadro pequeno
+ miniOff();return;   // cabeçalho e leitor ficam fixos: só a lista desliza (sem quadro flutuante)
+ if(!matchMedia("(max-width:1100px)").matches||!cur||cur.radio||audNow){miniOff();return}   // rádio: sem quadro flutuante
  const mini=stg.classList.contains("mini");if(!mini)setSh();
  const top=app0.getBoundingClientRect().top+scrollY;
  if(!mini){if(scrollY>top+shv*.5)miniOn()}else if(scrollY<top+shv*.2)miniOff()}
@@ -1405,7 +1408,7 @@ function qIdx(){
  const cap=+QUAL;let best=ord[0];
  for(const i of ord){const l=lv[i];if(l.height?l.height<=cap:(l.bitrate||0)<=QB[cap])best=i}
  return best}
-function applyQ(first){if(!hls)return;const i=qIdx();hls.autoLevelCapping=i;if(i>=0&&first)hls.startLevel=i;showQ(hls.currentLevel)}
+function applyQ(first){if(!hls)return;let i=qIdx();if(i<0&&SAVE&&hls.levels&&hls.levels.length>1){i=0;hls.levels.forEach((l,k)=>{if(l.height?l.height<=480:l.bitrate<=12e5)i=k})}hls.autoLevelCapping=i;if(i>=0&&first)hls.startLevel=i;showQ(hls.currentLevel)}
 /* ---- áudio e legendas (canais HLS com várias faixas; só aparecem se o canal as tiver) ---- */
 function clearTrk(){const b=$("trk");if(b)b.innerHTML="";const p=$("trkP"),B=$("trkB");if(p){p.innerHTML="";p.hidden=true}if(B){B.classList.remove("has");B.setAttribute("aria-expanded","false")}}
 /* faixas de áudio (tradução/dobragem) e legendas: HLS (hls.js) e nativas (Safari, mp4) */
@@ -1803,7 +1806,7 @@ async function visitas(count){
  catch(e){visLocal(count)}}
 (function(){let first=true;try{first=!sessionStorage.getItem("tv_vis_s");sessionStorage.setItem("tv_vis_s","1")}catch(e){}
  visitas(first);
- setInterval(()=>{if(!document.hidden)visitas(false)},20000);   // atualiza o número (e vira sozinho à meia-noite)
+ setInterval(()=>{if(!document.hidden)visitas(false)},12e4);   // atualiza o número (e vira sozinho à meia-noite)
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)visitas(false)})})();
 Object.assign(EN,{"hoje":"today","Visitas hoje (reinicia à meia-noite)":"Visits today (resets at midnight)","Visitas hoje neste aparelho (reinicia à meia-noite)":"Visits today on this device (resets at midnight)"});
 /* ---- v4.5: publicidade própria (imagens geridas pelo admin, visíveis para todos) ---- */
@@ -1847,7 +1850,7 @@ $("pmList").onclick=e=>{const b=e.target.closest("[data-pd]");if(!b)return;if(!a
 Object.assign(EN,{"Publicite seus serviços ou empresa aqui":"Advertise your services or business here","Espaço disponível":"Space available","Publicidade":"Advertising","Apagar esta imagem?":"Delete this image?","Sem nome":"No name"});
 renderPromos();loadPromos();
 /* ---- anúncios na barra da direita (copiados do BBS POS) ---- */
-const ADS_SAME_ORIGIN=!0,AD_SANDBOX="allow-scripts allow-popups allow-popups-to-escape-sandbox"+(ADS_SAME_ORIGIN?" allow-same-origin":""),ADS={mounted:!1,closed:!1,rt:null},adDoc=a=>'<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body>'+a+"</body></html>",adBan=(a,e,t)=>`<script>atOptions={'key':'${a}','format':'iframe','height':${t},'width':${e},'params':{}};<\/script><script src="https://www.highrevenueformat.com/${a}/invoke.js"><\/script>`,AD_SKY={w:160,h:600,html:adBan("564e7adc0ff1990d56cdd393faeeec06",160,600)},AD_320={w:320,h:50,html:adBan("ddcbd0d50628c33713525ea2badce6ff",320,50)},AD_300={w:300,h:250,html:adBan("be2d947b712bcc91c50359d1854bbb67",300,250)+'<script src="https://pl30778021.profitableratecpmnetwork.com/78/fa/00/78fa00cf4dcda3dedf40132f76226af6.js"><\/script>'},AD_NAT={w:320,h:260,html:'<script async="async" data-cfasync="false" src="https://pl30778022.profitableratecpmnetwork.com/edbac03e0788a019f72e8767b9dc91d4/invoke.js"><\/script><div id="container-edbac03e0788a019f72e8767b9dc91d4"></div>'};function adsMount(){const a=innerWidth,e=innerHeight-60-26,t=a>=1600;if(a<1200)return!1;const o=$("ad-slots");o.innerHTML="";let i=0;return(t?[AD_300,AD_320,AD_NAT,AD_SKY]:[AD_SKY]).forEach(n=>{if(i&&i+n.h>e+40)return;i+=n.h+10;const s=document.createElement("iframe");s.width=n.w,s.height=n.h,s.scrolling="no",s.title="Publicidade",s.setAttribute("sandbox",AD_SANDBOX),s.srcdoc=adDoc(n.html),o.appendChild(s)}),o.children.length?($("ad-rail").classList.add("on"),$("ad-rail").classList.toggle("wide",t),document.body.classList.add("ads-on"),document.body.classList.toggle("ads-wide",t),!0):!1}function adsUnmount(){$("ad-slots").innerHTML="",$("ad-rail").classList.remove("on","wide"),document.body.classList.remove("ads-on","ads-wide")}function adsSync(){const a=!ADS.closed&&ADS_RAIL&&innerWidth>=1200;a&&!ADS.mounted?ADS.mounted=adsMount():!a&&ADS.mounted&&(adsUnmount(),ADS.mounted=!1)}function adsClose(){ADS.closed=!0,adsSync()}setInterval(adsSync,1500),addEventListener("resize",()=>{clearTimeout(ADS.rt),ADS.rt=setTimeout(()=>{ADS.mounted&&(adsUnmount(),ADS.mounted=!1),adsSync()},600)}),setInterval(()=>{const a=document.getElementById("ad-rail");a&&a.querySelectorAll("iframe").forEach(t=>{t.srcdoc?t.srcdoc=t.srcdoc:t.src&&(t.src=t.src)})},18e4);
+const ADS_SAME_ORIGIN=!0,AD_SANDBOX="allow-scripts allow-popups allow-popups-to-escape-sandbox"+(ADS_SAME_ORIGIN?" allow-same-origin":""),ADS={mounted:!1,closed:!1,rt:null,w:innerWidth,h:innerHeight},adDoc=a=>'<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body>'+a+"</body></html>",adBan=(a,e,t)=>`<script>atOptions={'key':'${a}','format':'iframe','height':${t},'width':${e},'params':{}};<\/script><script src="https://www.highrevenueformat.com/${a}/invoke.js"><\/script>`,AD_SKY={w:160,h:600,html:adBan("564e7adc0ff1990d56cdd393faeeec06",160,600)},AD_320={w:320,h:50,html:adBan("ddcbd0d50628c33713525ea2badce6ff",320,50)},AD_300={w:300,h:250,html:adBan("be2d947b712bcc91c50359d1854bbb67",300,250)+'<script src="https://pl30778021.profitableratecpmnetwork.com/78/fa/00/78fa00cf4dcda3dedf40132f76226af6.js"><\/script>'},AD_NAT={w:320,h:260,html:'<script async="async" data-cfasync="false" src="https://pl30778022.profitableratecpmnetwork.com/edbac03e0788a019f72e8767b9dc91d4/invoke.js"><\/script><div id="container-edbac03e0788a019f72e8767b9dc91d4"></div>'};function adsMount(){const a=innerWidth,e=innerHeight-60-26,t=a>=1600;if(a<1200)return!1;const o=$("ad-slots");o.innerHTML="";let i=0;return(t?[AD_300,AD_320,AD_NAT,AD_SKY]:[AD_SKY]).forEach(n=>{if(i&&i+n.h>e+40)return;i+=n.h+10;const s=document.createElement("iframe");s.width=n.w,s.height=n.h,s.scrolling="no",s.title="Publicidade",s.setAttribute("sandbox",AD_SANDBOX),s.srcdoc=adDoc(n.html),o.appendChild(s)}),o.children.length?($("ad-rail").classList.add("on"),$("ad-rail").classList.toggle("wide",t),document.body.classList.add("ads-on"),document.body.classList.toggle("ads-wide",t),!0):!1}function adsUnmount(){$("ad-slots").innerHTML="",$("ad-rail").classList.remove("on","wide"),document.body.classList.remove("ads-on","ads-wide")}function adsSync(){const a=!ADS.closed&&ADS_RAIL&&innerWidth>=1200;a&&!ADS.mounted?ADS.mounted=adsMount():!a&&ADS.mounted&&(adsUnmount(),ADS.mounted=!1)}function adsClose(){ADS.closed=!0,adsSync()}setInterval(adsSync,1500),addEventListener("resize",()=>{clearTimeout(ADS.rt),ADS.rt=setTimeout(()=>{if(Math.abs(innerWidth-ADS.w)<80&&Math.abs(innerHeight-ADS.h)<200)return;ADS.w=innerWidth,ADS.h=innerHeight;ADS.mounted&&(adsUnmount(),ADS.mounted=!1),adsSync()},600)}),setInterval(()=>{if(document.hidden)return;const a=document.getElementById("ad-rail");a&&a.querySelectorAll("iframe").forEach(t=>{t.srcdoc?t.srcdoc=t.srcdoc:t.src&&(t.src=t.src)})},3e5);
 /* ---- anúncios Adsterra no fim da página (ecrãs pequenos): carregam só quando o utilizador chega perto ---- */
 const AD_END=[{w:300,h:250,html:adBan("be2d947b712bcc91c50359d1854bbb67",300,250)},{w:320,h:50,html:AD_320.html}];
 function adsEnd(){
@@ -2148,7 +2151,7 @@ grant execute on function validar_licenca(text) to anon;
 /* Título da música na rádio: ICY (Shoutcast/Icecast), estatísticas do servidor e ID3 em HLS */
 (function(){
 "use strict";
-var NP={id:null,title:"",tok:0,timer:null,ac:null,mode:null},POLL=25000;
+var NP={id:null,title:"",tok:0,timer:null,ac:null,mode:null},POLL=6e4;
 function cleanT(t,c){t=String(t||"").replace(/\s+/g," ").trim();
  if(!t||t==="-"||t.length>200||/^(unknown|n\/a|null|undefined)$/i.test(t))return "";
  if(c&&t.toLowerCase()===String(c.name||"").toLowerCase())return "";return t}
@@ -2427,50 +2430,12 @@ dialog{width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-heig
  header button,header select,.ctl button,.ctl select{font-size:17px;min-height:48px}
 }
 </style>
-<style id="v-fx">
-/* ===== Efeitos de transição ===== */
-:root{--fx:.28s cubic-bezier(.22,.8,.3,1)}
-body{animation:fxPage .5s ease both}
-@keyframes fxPage{from{opacity:0}to{opacity:1}}
-@keyframes fxUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes fxPop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
-@keyframes fxSwap{0%{opacity:.25;transform:translateY(6px)}100%{opacity:1;transform:none}}
-@keyframes fxVid{0%{opacity:0;transform:scale(1.03);filter:blur(6px)}100%{opacity:1;transform:none;filter:none}}
-
-/* botões e campos */
-button,select,summary,input,.seg button{transition:background-color var(--fx),color var(--fx),border-color var(--fx),box-shadow var(--fx),transform .15s ease,opacity var(--fx)}
-button:not(:disabled):hover{transform:translateY(-1px)}
-button:not(:disabled):active{transform:scale(.96)}
-.seg button.on{transition:background-color .35s ease,color .35s ease}
-
-/* menu ⚙️ */
-.menu[open] .mp{animation:fxPop .22s cubic-bezier(.22,.8,.3,1) both;transform-origin:top right}
-.menu summary{transition:background-color var(--fx),transform .2s ease}
-.menu[open] summary{transform:rotate(0)}
-
-/* listas: entrada em cascata */
-#list>*,#tabs>*,#ctry>*{animation:fxUp .4s cubic-bezier(.22,.8,.3,1) both}
-#list>*:nth-child(1){animation-delay:.02s}#list>*:nth-child(2){animation-delay:.05s}#list>*:nth-child(3){animation-delay:.08s}
-#list>*:nth-child(4){animation-delay:.11s}#list>*:nth-child(5){animation-delay:.14s}#list>*:nth-child(6){animation-delay:.17s}
-#list>*:nth-child(7){animation-delay:.2s}#list>*:nth-child(8){animation-delay:.23s}#list>*:nth-child(n+9){animation-delay:.26s}
-.ch,.row{transition:transform var(--fx),box-shadow var(--fx),background-color var(--fx),border-color var(--fx)}
-@media(hover:hover){.ch:hover{transform:translateY(-3px);box-shadow:0 8px 22px #0006}}
-
-/* mudar de canal: leitor e título */
-.screen.fxsw .vin{animation:fxVid .5s ease both}
-.info.fxsw #now,.info.fxsw #sub{animation:fxSwap .4s ease both}
-.bar{transition:opacity var(--fx)}
-
-/* painéis que abrem/fecham */
-.epg,.chi,#fbBar,#shBar,#trkP,#volP2{animation:fxUp .3s ease both}
-#toast{transition:opacity .3s ease,transform .3s cubic-bezier(.22,.8,.3,1)}
-.qnav{animation:fxUp .5s ease both}
-
-@media(prefers-reduced-motion:reduce){
- body,#list>*,#tabs>*,#ctry>*,.menu[open] .mp,.screen.fxsw .vin,.info.fxsw #now,.info.fxsw #sub,.epg,.chi,#fbBar,#shBar,#trkP,#volP2,.qnav{animation:none!important}
- button:hover,button:active,.ch:hover{transform:none!important}
-}
+<style id="v-nofx">/* sem efeitos de transição */
+*,*::before,*::after{transition:none!important}
+dialog[open],dialog[open]::backdrop,.rad,.rad .np.chg,.pg,#idR.pop{animation:none!important}
+.rpl{display:none!important}
 </style>
+<style>#radPP{position:relative;z-index:1;flex:none;min-width:120px;min-height:40px;border-radius:99px;font-weight:700}</style>
 <style id="v-layout">
 /* ===== Layout v5: cabeçalho e leitor fixos, botões por baixo do leitor ===== */
 header{position:sticky;top:0;z-index:60}
@@ -2535,50 +2500,6 @@ body.radio-on #volP2[hidden],.screen:has(audio) #volP2[hidden]{display:none!impo
  body.radio-on #volP2:not([hidden]),.screen:has(audio) #volP2:not([hidden]){left:auto;right:8px}
 }
 body:not(.pfs-on) .stage.mini #volO,body:not(.pfs-on) .stage.mini #volP2{display:none!important}
-
-/* ===== Telemóvel (até 1100 px): sem scroll no leitor, botões em grelha, lista completa =====
-   Ordem: leitor (TV/rádio) -> botões -> categorias/país/pesquisa -> lista.
-   Ao descer na lista, o leitor passa a quadro pequeno no canto (como antes). */
-@media(max-width:1100px){
- header{position:static!important}
- .app{height:auto!important;overflow:visible!important;display:flex!important;flex-direction:column;gap:6px;padding:0 0 calc(12px + env(safe-area-inset-bottom))}
- .stage{position:static!important;top:auto!important;order:-1;flex:none;height:auto!important;max-height:none!important;overflow:visible!important;background:var(--bg);padding-top:env(safe-area-inset-top)}
- .stage .screen{max-height:30vh}
- body.radio-on .stage .screen{max-height:none}
- .stage .bar{padding:6px 12px 0}
- /* botões: grelha de 4 colunas, sem scroll para o lado */
- .stage .ctl-r{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-flow:dense;gap:6px!important;width:100%!important;overflow:visible!important;padding:6px 12px 8px!important;margin:0!important}
- .stage .ctl-r>button{width:100%!important;min-width:0!important;min-height:42px;padding:6px 4px!important;font-size:13px;line-height:1.15;white-space:normal!important;text-align:center}
- .stage .ctl-r>#recT{grid-column:1/-1;order:0}
- .stage .ctl-r>#hPrev{order:1}.stage .ctl-r>#rndB{order:2;font-size:0}.stage .ctl-r>#hNext{order:3}.stage .ctl-r>#bFav{order:4}
- .stage .ctl-r>#eqB{order:5}.stage .ctl-r>#audB{order:6}.stage .ctl-r>#shB{order:7}.stage .ctl-r>#recB{order:8}
- .stage .ctl-r>#idB{order:9;grid-column:span 2}
- /* botões logo por baixo do leitor; depois o título e a qualidade */
- .stage .bar{display:flex!important;flex-direction:column;align-items:stretch;gap:0;flex-wrap:nowrap}
- .stage .bar .ctl{display:contents}
- .stage .bar .ctl-r{order:1}
- .stage .bar .info{order:2;flex:none;padding:2px 12px 4px}
- .stage .bar .ctl-l{order:3;flex:none;padding:0 12px 6px}
- .nav{flex:none;height:auto!important;overflow:visible!important;order:0}
- #tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
- .main{flex:none!important;height:auto!important;max-height:none!important;min-height:50vh;overflow:visible!important;order:1}
- #list,.main>#list{flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important;min-height:0}
- .main>#prog{max-height:none!important}
-}
-@media(max-height:480px) and (orientation:landscape){
- .stage .screen{max-height:none}
-}
 </style>
-<script>
-/* dispara a transição quando o canal muda */
-(function(){try{
- var n=document.getElementById('now'),sc=document.getElementById('vbox'),inf=n&&n.closest('.info');
- if(!n||!window.MutationObserver)return;
- var t;new MutationObserver(function(){
-  [sc,inf].forEach(function(e){if(e){e.classList.remove('fxsw');void e.offsetWidth;e.classList.add('fxsw')}});
-  clearTimeout(t);t=setTimeout(function(){[sc,inf].forEach(function(e){e&&e.classList.remove('fxsw')})},700);
- }).observe(n,{childList:true,characterData:true,subtree:true});
-}catch(e){}})();
-</script>
 </body>
 </html>
