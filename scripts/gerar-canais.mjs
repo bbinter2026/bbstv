@@ -78,3 +78,26 @@ for (const o of list) {
 out.sort((a, b) => a[1].localeCompare(b[1]));
 writeFileSync(OUT, JSON.stringify({ t: Date.now(), n: out.length, c: out }));
 console.log("Escrito", OUT, "com", out.length, "canais (verificados:", list.filter(o => o.ok.length).length + ")");
+
+// ---- Lista extra Free-TV: gera canais-freetv.m3u8 só com os links que respondem ----
+const FTV = process.env.FTV_URL || "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8";
+try {
+  const res = await fetch(FTV);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const items = [];
+  let inf = "";
+  for (const raw of (await res.text()).split(/\r?\n/)) {
+    const l = raw.trim();
+    if (l.startsWith("#EXTINF")) inf = l;
+    else if (inf && /^https?:\/\//i.test(l)) { items.push({ inf, url: l }); inf = ""; }
+  }
+  const yt = u => /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(u);   // o YouTube não se testa assim
+  await pool(items, async x => {
+    const cc = (x.inf.match(/tvg-country="([^"]*)"/i) || [])[1] || "";
+    x.ok = yt(x.url) || (HTTPS.test(x.url) && isStream(x.url) && (KEEP.has(cc.toUpperCase()) || await check(x.url)));
+  }, CONC);
+  const good = items.filter(x => x.ok);
+  if (!good.length) throw new Error("nenhum link respondeu; mantém-se o ficheiro anterior");
+  writeFileSync(process.env.FTV_OUT || "canais-freetv.m3u8", "#EXTM3U\n" + good.map(x => x.inf + "\n" + x.url).join("\n") + "\n");
+  console.log("Free-TV:", good.length, "de", items.length, "links");
+} catch (e) { console.warn("Free-TV não atualizada:", e.message); }
