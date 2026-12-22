@@ -830,7 +830,7 @@ const flag=p=>{const k=pc[p];return k?String.fromCodePoint(...[...k].map(x=>1273
 /* ---- todos os canais do mundo (iptv-org, a mesma fonte do TV Garden) ---- */
 /* ---- canais do YouTube: IDs confirmados + canais-youtube.json (gerado por scripts/gerar-youtube.mjs) ---- */
 const YTL=u=>"https://www.youtube.com/channel/"+u+"/live";
-const YT_SEED=[["SABC News","África do Sul","Notícias","UC8yH-uI81UUtEMDsowQyx1g"],["eNCA","África do Sul","Notícias","UCI3RT5PGmdi1KVp9FG_CneA"],["Newzroom Afrika","África do Sul","Notícias","UCQMML3hAsx-Mz9j9ZN0tThQ"],["SBT News","Brasil","Notícias","UC376n347Ob5Lwzq2WGzF1AA"]];
+const YT_SEED=[["SABC News","África do Sul","Notícias","UC8yH-uI81UUtEMDsowQyx1g"],["eNCA","África do Sul","Notícias","UCI3RT5PGmdi1KVp9FG_CneA"],["Newzroom Afrika","África do Sul","Notícias","UCQMML3hAsx-Mz9j9ZN0tThQ"],["SBT News","Brasil","Notícias","UC376n347Ob5Lwzq2WGzF1AA"],["Eswatini TV","Essuatíni","Públicos","UClDOmbCeOYJ10g-D0K-aADA"],["Channel Yemaswati","Essuatíni","Privados","UCqrHl75s7fcw6lcDFZigQVg"]];
 let ytc=YT_SEED.map(a=>({id:"yt_"+a[3],name:a[0],pais:a[1],cat:a[2],logo:"",url:YTL(a[3]),official:false}));
 async function loadYT(){try{const r=await fetch("canais-youtube.json",{cache:"no-cache"});if(!r.ok)return;const j=await r.json();
  if(!j||!Array.isArray(j.c))return;const have=new Set(ytc.map(c=>c.id));
@@ -838,8 +838,9 @@ async function loadYT(){try{const r=await fetch("canais-youtube.json",{cache:"no
  render()}catch(e){}}
 let world=[],wk=new Set(),ftv=[];
 let badSet=new Set();
+const DEAD=L("tv_dead",{}),isDead=id=>Date.now()-(DEAD[id]||0)<864e5;
 const wkey=c=>c._k||(c._k=norm(c.name)+"|"+c.pais);
-const pool=()=>mode==="radio"?(rmax?radio.filter(c=>!c.br||c.br<=rmax):radio):(()=>{const mine=chans.filter(c=>c.url&&isStream(c.url)),own=new Set(mine.map(wkey));const yt=ytc.filter(c=>!own.has(wkey(c))),yk=new Set(yt.map(wkey));return mine.concat(yt,world.filter(c=>c.pais!=="Internacional"&&!own.has(wkey(c))&&!yk.has(wkey(c))&&!badSet.has(c.id)),ftv.filter(c=>c.pais!=="Internacional"&&!own.has(wkey(c))&&!yk.has(wkey(c))&&!wk.has(wkey(c))&&!badSet.has(c.id)))})();   // os seus canais têm prioridade sobre os do mundo com o mesmo nome
+const pool=()=>mode==="radio"?(rmax?radio.filter(c=>!c.br||c.br<=rmax):radio):(()=>{const mine=chans.filter(c=>c.url&&isStream(c.url)),own=new Set(mine.map(wkey));const yt=ytc.filter(c=>!own.has(wkey(c))),yk=new Set(yt.map(wkey));return mine.concat(yt,world.filter(c=>c.pais!=="Internacional"&&!own.has(wkey(c))&&!yk.has(wkey(c))&&!badSet.has(c.id)&&!isDead(c.id)),ftv.filter(c=>c.pais!=="Internacional"&&!own.has(wkey(c))&&!yk.has(wkey(c))&&!wk.has(wkey(c))&&!badSet.has(c.id)&&!isDead(c.id)))})();   // os seus canais têm prioridade sobre os do mundo com o mesmo nome
 /* ---- estado dos canais: os visitantes comunicam se o canal tocou ou não; os que falham sempre ficam escondidos ---- */
 const reported=new Set();
 async function loadBad(){if(!sb)return;
@@ -926,14 +927,14 @@ function parseFTV(txt){
  }
  return[...map.values()]}
 async function loadFTV(){
- const c=await IDBC.get("ftv_v1");
+ const c=await IDBC.get("ftv_v2");
  if(c&&Array.isArray(c.data)&&c.data.length){ftv=c.data;render();if(Date.now()-c.t<WTTL)return}
  try{let t="";
-  for(const u of[FTV_URL,FTV_MIRROR]){   // se o GitHub estiver bloqueado, tenta o espelho jsDelivr
+  for(const u of["canais-freetv.m3u8",FTV_URL,FTV_MIRROR]){   // primeiro a lista já verificada pelo site   // se o GitHub estiver bloqueado, tenta o espelho jsDelivr
    try{const r=await fetch(u,{cache:"no-cache"});if(!r.ok)throw new Error("HTTP "+r.status);
     t=await r.text();if(t.includes("#EXTM3U"))break;t=""}catch(e){t=""}}
   if(!t)throw new Error("sem ligação à lista Free-TV");
-  const out=parseFTV(t);if(out.length){ftv=out;IDBC.set("ftv_v1",{t:Date.now(),data:out});render()}
+  const out=parseFTV(t);if(out.length){ftv=out;IDBC.set("ftv_v2",{t:Date.now(),data:out});render()}
  }catch(e){console.warn("Free-TV (a usar lista guardada):",e&&e.message||e)}}
 /* ---- apresentação ---- */
 /* ---- RÁDIO: estações do mundo via radio-browser.info (API aberta e gratuita) ---- */
@@ -1251,6 +1252,9 @@ function showIdle(){const rd=mode==="radio",lt=rd?(rlast&&{id:rlast.id,name:rlas
 $("vin").addEventListener("click",e=>{const b=e.target.closest("[data-last]");if(b)play(b.dataset.last)});
 let altI=0,wd=null;
 function nextAlt(){if(cur&&cur.alts&&altI<Math.min(cur.alts.length,4)-1){altI++;setNow(cur.name,"A tentar outro link…");play(cur.id,true);return true}return false}
+/* canal que não responde: avisa e esconde-o neste aparelho durante 24 h */
+function dead(c){clearTimeout(wd);if(hls){hls.destroy();hls=null}setNow(c.name,"Canal indisponível");idle(c.name,"Este canal não está a responder. Escolha outro ou tente mais tarde.");report(c.id,false);
+ if(navigator.onLine&&!c.radio){DEAD[c.id]=Date.now();S("tv_dead",DEAD);render()}}
 function mark(){favBtn();navBtns();audBtn();trackNow();epgShow();chInfo();document.querySelectorAll("#list .ch.cur").forEach(e=>e.classList.remove("cur"));if(cur){const b=document.querySelector('#list [data-id="'+CSS.escape(cur.id)+'"]');if(b)b.closest(".ch").classList.add("cur")}}
 function play(id,keep){
  const c=pool().find(x=>x.id===id)||(String(id).startsWith("r_")?radio.find(x=>x.id===id):null);if(!c){toast("Canal não encontrado (a lista ainda pode estar a carregar).");return}
@@ -1274,7 +1278,7 @@ function play(id,keep){
  const aud=!c.radio&&audioOnly;audNow=aud;document.body.classList.toggle("aud-on",aud);
  $("vin").innerHTML=(c.radio||aud)?radioPanel(c,aud):'<video id="v" controls playsinline autoplay controlslist="nofullscreen noremoteplayback" disablepictureinpicture></video>';
  const v=$("v");{const sv=L("tv_vol",null);if(sv){v.volume=Math.min(1,Math.max(0,+sv.v||0));v.muted=!!sv.m}else v.volume=VOL_DEF}v.addEventListener("volumechange",()=>{if(v._sys){v._sys=false;return}S("tv_vol",{v:v.volume,m:v.muted})});v.addEventListener("webkitbeginfullscreen",()=>{try{v.webkitExitFullscreen()}catch(e){}pfs(true)});setNow(c.name,"A carregar…");$("recB").disabled=false;if(c.radio||aud){const rp=$("vin").firstChild;v.addEventListener("playing",()=>rp.classList.remove("pause"));v.addEventListener("pause",()=>rp.classList.add("pause"))}
- v.onplaying=()=>{clearTimeout(wd);setNow(c.name,"Em direto");retries=0;wasOk=true;userPaused=false;rcN=0;lastProg=Date.now();report(c.id,true)};
+ v.onplaying=()=>{clearTimeout(wd);setNow(c.name,"Em direto");retries=0;wasOk=true;userPaused=false;rcN=0;lastProg=Date.now();if(DEAD[c.id]){delete DEAD[c.id];S("tv_dead",DEAD)}report(c.id,true)};
  v.addEventListener("playing",()=>{try{navigator.mediaSession.playbackState="playing"}catch(e){}});v.addEventListener("pause",()=>{try{navigator.mediaSession.playbackState="paused"}catch(e){}});
  v.addEventListener("timeupdate",()=>{lastProg=Date.now()});
  v.addEventListener("pause",()=>{if(v!==$("v")||v.ended||v._net)return;const t=Date.now(),fresh=t-lastProg<2500;
@@ -1287,16 +1291,16 @@ function play(id,keep){
   if(sys)intrStart();else userPaused=true},700)});
  v.addEventListener("ended",()=>{if(v===$("v")&&wasOk&&!userPaused)scheduleReconnect()});
  v.onwaiting=()=>{nowS.s=navigator.onLine?"A carregar…":"Sem rede — retoma sozinho";refNow()};
- v.onerror=()=>{if(c.radio&&v.crossOrigin&&!ncors.has(c.id)){ncors.add(c.id);play(c.id,true);return}if(wasOk&&!userPaused){scheduleReconnect();return}if(!navigator.onLine){setNow(c.name,"Sem rede — retoma sozinho");return}if(!nextAlt()){setNow(c.name,"Erro no stream");report(c.id,false)}};
- wd=setTimeout(()=>{if(cur===c&&wasOk&&!userPaused&&stale(10000)){scheduleReconnect();return}if(cur===c&&v.paused&&!v.currentTime&&!nextAlt()){setNow(c.name,"Stream indisponível");report(c.id,false)}},12000);
+ v.onerror=()=>{if(c.radio&&v.crossOrigin&&!ncors.has(c.id)){ncors.add(c.id);play(c.id,true);return}if(wasOk&&!userPaused){scheduleReconnect();return}if(!navigator.onLine){setNow(c.name,"Sem rede — retoma sozinho");return}if(!nextAlt())dead(c)};
+ wd=setTimeout(()=>{if(cur===c&&wasOk&&!userPaused&&stale(10000)){scheduleReconnect();return}if(cur===c&&!wasOk&&!userPaused&&v===$("v")&&!v.currentTime&&v.readyState<3&&!nextAlt())dead(c)},25000);
  if((/\.m3u8/i.test(url)||c.hls)&&window.Hls&&Hls.isSupported()){
   hls=new Hls({lowLatencyMode:false,manifestLoadingTimeOut:8000,manifestLoadingMaxRetry:1,manifestLoadingMaxRetryTimeout:3000,levelLoadingTimeOut:8000,levelLoadingMaxRetry:1,fragLoadingTimeOut:12000,fragLoadingMaxRetry:2,capLevelToPlayerSize:!SAVE,maxBufferLength:RES?((aud||c.radio)?120:60):(aud?60:20),...(RES?{maxMaxBufferLength:(aud||c.radio)?180:90,maxBufferSize:120e6,liveSyncDurationCount:6,liveMaxLatencyDurationCount:14,fragLoadingMaxRetry:5,levelLoadingMaxRetry:4,manifestLoadingMaxRetry:3,fragLoadingRetryDelay:1500}:{})});hls.loadSource(url);hls.attachMedia(v);
   hls.on(Hls.Events.MANIFEST_PARSED,()=>{applyQ(true);if((c.radio&&rmax)||aud){hls.autoLevelCapping=0;hls.startLevel=0}trackMenus()});hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,trackMenus);hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,trackMenus);hls.on(Hls.Events.LEVEL_SWITCHED,(e,d)=>showQ(d.level));
   hls.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal)return;const code=d.response&&d.response.code;window.lastWhy=d.details+(code?" "+code:"");console.warn("HLS falhou:",c.name,url,d.details,code||"");
    if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&(wasOk||!navigator.onLine)){scheduleReconnect();return}
-   if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&retries++<1){setNow(c.name,"A tentar reconectar…");hls.startLoad()}
+   if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&!/^manifest/.test(d.details)&&retries++<1){setNow(c.name,"A tentar reconectar…");hls.startLoad()}
    else if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&retries++<2)hls.recoverMediaError();
-   else{hls.destroy();hls=null;if(!nextAlt()){setNow(c.name,"Stream indisponível ("+window.lastWhy+")");report(c.id,false)}}})
+   else{hls.destroy();hls=null;if(!nextAlt()){dead(c)}}})
  }else v.src=url;
  v.play().catch(err=>{if(err&&err.name==="AbortError")return;v._sys=true;v.muted=true;v.play().catch(()=>{});armUnmute(!userInteracted)});
  mark();miniCheck();msSet(c)}
@@ -2501,5 +2505,30 @@ body.radio-on #volP2[hidden],.screen:has(audio) #volP2[hidden]{display:none!impo
 }
 body:not(.pfs-on) .stage.mini #volO,body:not(.pfs-on) .stage.mini #volP2{display:none!important}
 </style>
+<style id="v-telemovel">
+/* Telemóvel: a página desliza toda, a lista usa o ecrã inteiro e o vídeo fica preso no topo */
+@media (max-width:700px) and (min-height:481px){
+ body{overflow-x:clip}
+ header{position:static}
+ .app{height:auto;overflow:visible;position:relative}
+ .stage{display:contents}
+ .app>.stage>*{order:-1;flex:none;min-width:0}
+ .stage .screen:not(.pfs):not(:fullscreen){position:sticky;top:0;z-index:50;width:100%}
+ .stage #fsO{position:sticky;top:8px;align-self:flex-start;margin:8px 0 -48px 8px;z-index:51}
+ .main{flex:none;height:auto;overflow:visible}
+ .main>#list{flex:none;overflow:visible!important}
+ .main>#prog{max-height:240px}
+ /* sem canal escolhido: leitor pequeno e sem botões, para a lista aparecer logo */
+ .app:has(#bFav:disabled) .bar,.stage .epg.hide{display:none!important}
+ body:not(.radio-on) .app:has(#bFav:disabled) .screen:not(.pfs):not(:fullscreen){position:relative;aspect-ratio:auto;height:110px}
+}
+</style>
+<script>
+/* telemóvel: carrega mais canais ao chegar ao fim da página */
+(function(){var m=document.getElementById('more');if(!m||!window.IntersectionObserver)return;
+ new IntersectionObserver(function(es){
+  if(es[0].isIntersecting&&!m.classList.contains('hide')&&matchMedia('(max-width:700px) and (min-height:481px)').matches)m.click();
+ },{rootMargin:'300px'}).observe(m)})();
+</script>
 </body>
 </html>
