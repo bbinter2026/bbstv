@@ -23,4 +23,5 @@ jobs:
           git config user.name "canais-bot"
           git config user.email "canais-bot@users.noreply.github.com"
           git add canais-mundo.json
+          [ -f canais-freetv.m3u8 ] && git add canais-freetv.m3u8
           git diff --staged --quiet || (git commit -m "Atualizar canais" && git push)
